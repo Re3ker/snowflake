@@ -39,7 +39,7 @@
     <section id="stage" class="stage" aria-label="Zeichenfläche">
       <canvas id="canvas" aria-label="Schneeflocke mit Maus, Stift oder Finger zeichnen"></canvas>
       <div class="stage-actions">
-        <button id="guides" class="button guide-button" aria-pressed="true"><svg><use href="#i-grid"/></svg><span>Hilfslinien</span></button>
+        <button id="clear" class="button"><svg><use href="#i-plus"/></svg>Neue Flocke</button>
         <button id="tools-toggle" class="button tools-toggle" aria-controls="tools" aria-expanded="false"><svg><use href="#i-tools"/></svg>Werkzeuge</button>
       </div>
       <div class="stage-caption">
@@ -57,7 +57,7 @@
             </div>
           </div>
           <div class="drawing-buttons">
-            <button id="clear" class="button"><svg><use href="#i-plus"/></svg>Neue Flocke</button>
+            <button id="guides" class="button guide-button" aria-pressed="true"><svg><use href="#i-grid"/></svg>Hilfslinien</button>
             <button id="random" class="button random-button"><svg><use href="#i-dice"/></svg>Zufall</button>
           </div>
         </section>
