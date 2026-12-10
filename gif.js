@@ -1,12 +1,12 @@
 "use strict";
 
 class IceGif {
-  constructor(width, height, delay) {
+  constructor(width, height, delay, strokeColors = []) {
     this.width = width;
     this.height = height;
     this.delay = delay;
     this.blocks = [];
-    this.colors = this.makePalette();
+    this.colors = this.makePalette(strokeColors);
     this.lookup = new Int16Array(32 ** 3).fill(-1);
     this.blocks.push(new Uint8Array([
       71, 73, 70, 56, 57, 97, // GIF89a
@@ -20,7 +20,7 @@ class IceGif {
     return [value & 255, value >> 8];
   }
 
-  makePalette() {
+  makePalette(strokeColors) {
     const palette = [];
     for (let r = 0; r < 6; r++) {
       for (let g = 0; g < 6; g++) {
@@ -34,7 +34,20 @@ class IceGif {
       }
     };
     ramp([8, 15, 33], [28, 65, 105], 48);
-    ramp([29, 66, 106], [248, 253, 255], 28);
+    const colors = [...new Set(strokeColors)].slice(0, 8);
+    if (!colors.length) colors.push("#daf8ff");
+    const slots = Math.floor(28 / colors.length);
+    colors.forEach((hex, index) => {
+      const base = hex.slice(1).match(/../g).map((channel) => parseInt(channel, 16));
+      const total = slots + Number(index < 28 % colors.length);
+      palette.push(...base);
+      for (let i = 1; i < total; i++) {
+        const lighter = i % 2 === 1;
+        const target = lighter ? [255, 255, 255] : [22, 46, 76];
+        const fraction = Math.ceil(i / 2) / Math.ceil(total / 2) * (lighter ? .72 : 1);
+        palette.push(...base.map((channel, c) => Math.round(channel + (target[c] - channel) * fraction)));
+      }
+    });
     return palette;
   }
 

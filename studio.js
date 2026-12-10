@@ -148,7 +148,7 @@ function generateFlake(form, count, reflect, brushColor, brushSize) {
 }
 
 function layout(w, h, pixelRatio, scale = Math.min(w, h) / 760) {
-  return { w, h, pixelRatio, scale, highlight: makeCanvas() };
+  return { w, h, pixelRatio, scale, tintedInk: makeCanvas(), highlight: makeCanvas() };
 }
 
 function resizeSurface(surface, scene) {
@@ -212,8 +212,9 @@ function drawSky(target, scene, showGuides, count, reflect) {
   target.restore();
 }
 
-function star(target, x, y, size, alpha) {
-  target.fillStyle = `rgba(229, 248, 255, ${alpha})`;
+function star(target, x, y, size, alpha, tint = "#e5f8ff") {
+  target.globalAlpha = alpha;
+  target.fillStyle = tint;
   target.beginPath();
   target.moveTo(x, y - size);
   target.quadraticCurveTo(x + size * .15, y - size * .16, x + size * .7, y);
@@ -221,6 +222,7 @@ function star(target, x, y, size, alpha) {
   target.quadraticCurveTo(x - size * .15, y + size * .16, x - size * .7, y);
   target.quadraticCurveTo(x - size * .15, y - size * .16, x, y - size);
   target.fill();
+  target.globalAlpha = 1;
 }
 
 function strokePath(stroke) {
@@ -267,17 +269,32 @@ function drawInk(surface, scene, drawing, count) {
   target.restore();
 }
 
-function drawGlow(surface, drawing, pixelRatio) {
+function prepareShimmer(surface, drawing, scene) {
+  const { tintedInk, pixelRatio } = scene;
+  if (tintedInk.width !== drawing.width || tintedInk.height !== drawing.height) {
+    tintedInk.width = drawing.width;
+    tintedInk.height = drawing.height;
+  }
+  const tint = tintedInk.getContext("2d");
+  tint.clearRect(0, 0, tintedInk.width, tintedInk.height);
+  tint.drawImage(drawing, 0, 0);
+  tint.globalCompositeOperation = "source-atop";
+  tint.fillStyle = "rgba(255, 255, 255, .4)";
+  tint.fillRect(0, 0, tintedInk.width, tintedInk.height);
+  tint.globalCompositeOperation = "source-over";
+
+  // The blurred halo needs fewer pixels than the sharp strokes.
+  const w = Math.ceil(drawing.width / 2);
+  const h = Math.ceil(drawing.height / 2);
+  if (surface.width !== w || surface.height !== h) {
+    surface.width = w;
+    surface.height = h;
+  }
   const target = surface.getContext("2d");
-  target.setTransform(1, 0, 0, 1, 0, 0);
-  target.clearRect(0, 0, surface.width, surface.height);
-  target.filter = `blur(${5 * pixelRatio}px)`;
-  target.drawImage(drawing, 0, 0);
+  target.clearRect(0, 0, w, h);
+  target.filter = `blur(${2.5 * pixelRatio}px)`;
+  target.drawImage(tintedInk, 0, 0, w, h);
   target.filter = "none";
-  target.globalCompositeOperation = "source-in";
-  target.fillStyle = "#64c4ff";
-  target.fillRect(0, 0, surface.width, surface.height);
-  target.globalCompositeOperation = "source-over";
 }
 
 function compose(target, scene, background, drawing, glow, effect, phase, points) {
@@ -285,15 +302,15 @@ function compose(target, scene, background, drawing, glow, effect, phase, points
   target.drawImage(background, 0, 0);
   if (effect) {
     target.globalCompositeOperation = "screen";
-    target.globalAlpha = .68;
-    target.drawImage(glow, 0, 0);
+    target.globalAlpha = .8;
+    target.drawImage(glow, 0, 0, drawing.width, drawing.height);
     target.globalAlpha = 1;
     target.globalCompositeOperation = "source-over";
   }
   target.drawImage(drawing, 0, 0);
   if (!effect) return;
 
-  const { w, h, scale, highlight } = scene;
+  const { w, h, scale, highlight, tintedInk } = scene;
   if (highlight.width !== drawing.width || highlight.height !== drawing.height) {
     highlight.width = drawing.width;
     highlight.height = drawing.height;
@@ -301,13 +318,13 @@ function compose(target, scene, background, drawing, glow, effect, phase, points
   const shine = highlight.getContext("2d");
   begin(shine, scene);
   shine.clearRect(0, 0, w, h);
-  shine.drawImage(drawing, 0, 0, w, h);
-  shine.globalCompositeOperation = "source-in";
+  shine.drawImage(tintedInk, 0, 0, w, h);
+  shine.globalCompositeOperation = "destination-in";
   const gradient = shine.createLinearGradient(w / 2 - 300 * scale, h / 2 - 260 * scale, w / 2 + 300 * scale, h / 2 + 260 * scale);
   for (let i = 0; i <= 16; i++) {
     const t = i / 16;
-    const a = .12 + .72 * ((1 + Math.cos(tau * (t - phase))) / 2) ** 8;
-    gradient.addColorStop(t, `rgba(239, 251, 255, ${a})`);
+    const a = .08 + .83 * ((1 + Math.cos(tau * (t - phase))) / 2) ** 8;
+    gradient.addColorStop(t, `rgba(0, 0, 0, ${a})`);
   }
   shine.fillStyle = gradient;
   shine.fillRect(0, 0, w, h);
@@ -315,9 +332,9 @@ function compose(target, scene, background, drawing, glow, effect, phase, points
   target.drawImage(highlight, 0, 0);
 
   begin(target, scene);
-  points.forEach(([x, y], i) => {
+  points.forEach(([x, y, tint], i) => {
     const pulse = ((1 + Math.cos(tau * (phase + i * .38197))) / 2) ** 8;
-    if (pulse > .12) star(target, w / 2 + x * scale, h / 2 + y * scale, Math.max(2, 9 * scale) * pulse, pulse * .85);
+    if (pulse > .12) star(target, w / 2 + x * scale, h / 2 + y * scale, Math.max(2, 9 * scale) * pulse, pulse * .85, tint);
   });
 }
 
@@ -329,7 +346,8 @@ function sparkles(drawing, count) {
     const [x, y] = stroke.points.at(-1);
     const angle = index * tau / count;
     const offset = stroke.reflect && index % 2 ? -x : x;
-    points.push([offset * Math.cos(angle) - y * Math.sin(angle), offset * Math.sin(angle) + y * Math.cos(angle)]);
+    const channels = stroke.color.slice(1).match(/../g).map((hex) => Math.round(parseInt(hex, 16) * .5 + 127.5));
+    points.push([offset * Math.cos(angle) - y * Math.sin(angle), offset * Math.sin(angle) + y * Math.cos(angle), `rgb(${channels.join(",")})`]);
   });
   return points;
 }
@@ -360,7 +378,7 @@ function render(time) {
     dirty = false;
   }
   if (shimmer.checked && glowDirty) {
-    drawGlow(light, ink, view.pixelRatio);
+    prepareShimmer(light, ink, view);
     glowDirty = false;
   }
   compose(context, view, sky, ink, light, shimmer.checked, reduceMotion.matches ? .28 : time / (loopSeconds * 1000), liveSparkles);
@@ -376,7 +394,7 @@ function refreshDrawing() {
 function resize() {
   const bounds = canvas.getBoundingClientRect();
   view = layout(Math.max(1, bounds.width), Math.max(1, bounds.height), Math.min(devicePixelRatio || 1, 2));
-  for (const surface of [canvas, sky, ink, light]) resizeSurface(surface, view);
+  for (const surface of [canvas, sky, ink]) resizeSurface(surface, view);
   refreshDrawing();
 }
 
@@ -612,15 +630,19 @@ function exportScene(size, drawing, count) {
   const background = makeCanvas();
   const drawingLayer = makeCanvas();
   const glow = makeCanvas();
-  for (const surface of [output, background, drawingLayer, glow]) resizeSurface(surface, scene);
+  for (const surface of [output, background, drawingLayer]) resizeSurface(surface, scene);
   drawSky(background.getContext("2d"), scene, false, count);
   drawInk(drawingLayer, scene, drawing, count);
-  drawGlow(glow, drawingLayer, scene.pixelRatio);
   const exportContext = output.getContext("2d", { alpha: false, willReadFrequently: true });
   const points = sparkles(drawing, count);
+  let shimmerReady = false;
   return {
     output,
     paint(effect, phase) {
+      if (effect && !shimmerReady) {
+        prepareShimmer(glow, drawingLayer, scene);
+        shimmerReady = true;
+      }
       compose(exportContext, scene, background, drawingLayer, glow, effect, phase, points);
       return exportContext;
     },
@@ -655,7 +677,7 @@ async function save(format) {
     const scene = exportScene(size, strokes, arms);
     if (isGif) {
       const count = 32;
-      const encoder = new IceGif(size, size, 10);
+      const encoder = new IceGif(size, size, 10, strokes.map((stroke) => stroke.color));
       for (let i = 0; i < count; i++) {
         const bitmap = scene.paint(true, i / count).getImageData(0, 0, size, size);
         encoder.addFrame(bitmap.data);
