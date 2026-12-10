@@ -433,10 +433,7 @@ function advanceBrush(time) {
   const [x, y] = active.target;
   const distance = Math.hypot(x - last[0], y - last[1]);
   if (distance < 1) {
-    if (active.released) {
-      appendPoint(active.target, true);
-      finishStroke();
-    }
+    if (active.released) finishStroke();
     return;
   }
   appendPoint([last[0] + (x - last[0]) * weight, last[1] + (y - last[1]) * weight], true);
@@ -468,6 +465,7 @@ function setStraight(straight) {
 
 function finishStroke() {
   if (!active) return;
+  if (active.released) appendPoint(active.target, true);
   remember();
   strokes = [...strokes, currentStroke()];
   active = null;
@@ -493,6 +491,7 @@ canvas.addEventListener("pointerdown", (event) => {
   };
   canvas.setPointerCapture(event.pointerId);
   status.textContent = "";
+  updateControls();
   refreshDrawing();
 });
 
@@ -531,9 +530,9 @@ canvas.addEventListener("lostpointercapture", cancelPointer);
 function updateControls() {
   armButtons.forEach((button) => button.setAttribute("aria-pressed", Number(button.textContent) === arms));
   byId("arm-count").value = `${arms} Arme`;
-  byId("undo").disabled = !past.length;
-  byId("redo").disabled = !future.length;
-  byId("clear").disabled = !strokes.length;
+  byId("undo").disabled = !active && !past.length;
+  byId("redo").disabled = Boolean(active) || !future.length;
+  byId("clear").disabled = !active && !strokes.length;
   byId("png").disabled = !strokes.length || exportRunning;
   byId("gif").disabled = !strokes.length || exportRunning;
 }
