@@ -59,6 +59,13 @@ toolsToggle.addEventListener("click", () => {
   setToolsOpen(!studio.hasAttribute("data-tools-open"));
 });
 
+document.addEventListener("pointerdown", (event) => {
+  if (!studio.hasAttribute("data-tools-open") || toolsPanel.contains(event.target) || toolsToggle.contains(event.target)) return;
+  const restoreFocus = toolsPanel.contains(document.activeElement);
+  setToolsOpen(false);
+  if (restoreFocus) toolsToggle.focus({ preventScroll: true });
+});
+
 compactLayout.addEventListener("change", () => {
   if (compactLayout.matches && toolsPanel.contains(document.activeElement)) toolsToggle.focus();
   setToolsOpen(false);
@@ -469,6 +476,7 @@ function finishStroke() {
 }
 
 canvas.addEventListener("pointerdown", (event) => {
+  if (studio.hasAttribute("data-tools-open")) return;
   if (event.button !== 0 || (active && !active.released)) return;
   if (active) finishStroke();
   const start = point(event, Infinity);
